@@ -1,0 +1,90 @@
+name: DPRO HOUKAGO DEMO ENTRY R1
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/dpro-houkago-demo-entry-r1.yml']
+permissions:
+  contents: write
+concurrency:
+  group: dpro-houkago-demo-entry-r1
+  cancel-in-progress: false
+jobs:
+  repair:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install QA tools
+        run: |
+          python -m pip install playwright==1.57.0
+          python -m playwright install --with-deps chromium
+      - name: Patch and verify
+        run: |
+          cat > houkago-demo-entry.js <<'JS'
+          (()=>{'use strict';
+          function init(){const c=window.DPRO_HOUKAGO_CONFIG;
+          if(!c||c.APP?.facilityCode!=='dpro_houkago_demo'||c.APP?.adminCodeDemo!=='1234'||c.FEATURES?.productionGuard!==true||!c.utils?.isDemoMode()||c.URLS?.siteBase!=='https://dpromstk2000-lab.github.io/dpro-houkago-dayservice-line')return;
+          if(document.getElementById('houkagoDemoNav'))return;
+          const page=location.pathname.split('/').pop()||'index.html';
+          const css=document.createElement('style');css.textContent=`#houkagoDemoNav{box-sizing:border-box;position:relative;width:calc(100% - 24px);max-width:1120px;margin:12px auto;padding:12px 14px;border:1px solid #a8d7cf;border-radius:14px;background:#f1faf7;color:#154b43;font:14px/1.5 sans-serif;z-index:1}#houkagoDemoNav strong{font-size:17px}#houkagoDemoNav p{margin:4px 0 8px}#houkagoDemoNav .roles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}#houkagoDemoNav a{display:flex;align-items:center;justify-content:center;text-align:center;min-height:44px;background:#fff;border:1px solid #93c6bb;border-radius:8px;color:#174e45;text-decoration:none;font-weight:700;padding:4px}#houkagoDemoNav a[aria-current=page]{background:#125b4e;color:white}#houkagoDemoNav a:focus-visible,#houkagoDemoQuick:focus-visible{outline:3px solid #087f66;outline-offset:2px}#houkagoDemoQuick{width:100%;min-height:48px;margin:10px 0;border:0;border-radius:9px;background:#08765e;color:white;font:inherit;font-weight:800;cursor:pointer}#houkagoDemoQuick:disabled{opacity:.6}@media(max-width:640px){#houkagoDemoNav .roles{grid-template-columns:repeat(2,minmax(0,1fr))}}`;document.head.append(css);
+          const nav=document.createElement('nav');nav.id='houkagoDemoNav';nav.setAttribute('aria-label','公開DEMO役割切替');const title=document.createElement('strong');title.textContent='DPRO 放課後等デイサービス｜公開DEMO';nav.append(title);const note=document.createElement('p');note.textContent='登録不要。架空データで操作体験できます。実在する児童・保護者の情報は入力しないでください。';nav.append(note);const roles=document.createElement('div');roles.className='roles';for(const [file,label] of [['index.html','保護者連絡'],['member.html','保護者マイページ'],['owner.html','管理者PC'],['owner-ipad.html','現場スタッフiPad']]){const a=document.createElement('a');a.href=file+'?demo=1';a.textContent=label;if(page===file)a.setAttribute('aria-current','page');roles.append(a)}nav.append(roles);document.body.prepend(nav);
+          if(page!=='owner.html'&&page!=='owner-ipad.html')return;
+          const form=document.getElementById('authForm');if(!form)return;
+          const staff=page==='owner-ipad.html';const submit=document.getElementById(staff?'authButton':'loginButton');if(!submit)return;
+          const b=document.createElement('button');b.id='houkagoDemoQuick';b.type='button';b.textContent=staff?'現場スタッフDEMOを体験する':'管理者DEMOを体験する';form.before(b);
+          b.addEventListener('click',()=>{if(submit.disabled)return;if(staff){const code=document.getElementById('authStaffCode'),pin=document.getElementById('authPin');if(!code||!pin)return;code.value='HOU-STAFF-003';pin.value='1103';}else{const code=document.getElementById('adminCode'),name=document.getElementById('operatorName');if(!code||!name)return;code.value='1234';name.value='管理者';}form.requestSubmit(submit);});
+          const sync=()=>{b.disabled=submit.disabled};new MutationObserver(sync).observe(submit,{attributes:true,attributeFilter:['disabled']});sync();}
+          if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();})();
+          JS
+          python - <<'PY'
+          from pathlib import Path
+          import json,re
+          from playwright.sync_api import sync_playwright
+          root=Path.cwd();qa=root/'houkago-demo-qa';qa.mkdir(exist_ok=True)
+          cfg=(root/'config.js').read_text();assert 'facilityCode: "dpro_houkago_demo"' in cfg and 'productionGuard: true' in cfg and 'adminCodeDemo: "1234"' in cfg
+          pages=['index.html','member.html','owner.html','owner-ipad.html','support-program.html']
+          for name in pages:
+              p=root/name;s=p.read_text();assert '</body>' in s.lower() and 'config.js' in s
+              if 'houkago-demo-entry.js' not in s:s=re.sub(r'</body>', '<script src="./houkago-demo-entry.js?v=R1" defer></script>\n</body>',s,count=1,flags=re.I)
+              p.write_text(s)
+          p=root/'demo-guide.html';s=p.read_text();assert 'index.html?demo=1' in s and 'owner-ipad.html?demo=1' in s
+          s=s.replace('管理コードは 1234（API認証あり）','管理者・現場スタッフはDEMOボタンから体験（既存API認証あり）');p.write_text(s)
+          # Test actual pages, with all external requests blocked to prevent real auth/write/LINE.
+          import threading,http.server,functools
+          class Quiet(http.server.SimpleHTTPRequestHandler):
+              def log_message(self,*args):pass
+          server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Quiet,directory=str(root)));threading.Thread(target=server.serve_forever,daemon=True).start();base=f'http://127.0.0.1:{server.server_port}/'
+          results=[]
+          with sync_playwright() as pw:
+              b=pw.chromium.launch(args=['--no-sandbox'])
+              for name in pages:
+                  for width in [390,1440]:
+                      page=b.new_page(viewport={'width':width,'height':900});page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(base) else r.abort())
+                      page.goto(base+name+'?demo=1',wait_until='domcontentloaded');nav=page.locator('#houkagoDemoNav');nav.wait_for();assert nav.locator('a').count()==4
+                      assert all(x.endswith('?demo=1') for x in nav.locator('a').evaluate_all('(a)=>a.map(x=>x.getAttribute("href"))'))
+                      assert nav.evaluate('(e)=>{const r=e.getBoundingClientRect();return r.left>=-1&&r.right<=innerWidth+1}')
+                      if name in ['owner.html','owner-ipad.html']:assert page.locator('#houkagoDemoQuick').count()==1
+                      results.append({'page':name,'width':width,'nav':'PASS'});page.close()
+                  page=b.new_page();page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(base) else r.abort());page.goto(base+name,wait_until='load');assert page.locator('#houkagoDemoNav,#houkagoDemoQuick').count()==0;results.append({'page':name,'non_demo_guard':'PASS'});page.close()
+              b.close()
+          server.shutdown();(qa/'RESULT.json').write_text(json.dumps({'checks':results,'external_requests':'blocked','real_auth':'not tested','business_mutation':0},ensure_ascii=False,indent=2));print(json.dumps(results,ensure_ascii=False))
+
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: HOUKAGO-DEMO-QA
+          path: houkago-demo-qa/
+          if-no-files-found: warn
+      - name: Commit verified files only
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- index.html member.html owner.html owner-ipad.html support-program.html demo-guide.html houkago-demo-entry.js
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m 'DPRO HOUKAGO DEMO ENTRY R1'
+          git push origin HEAD:main
