@@ -108,4 +108,5 @@ async function start(){if(!CONFIG)throw new Error("config.jsを読み込めま�
 start().catch(x=>{done();showDataError(x);toast(err(x),true);if(E.authPage&&!E.authPage.hidden){E.authError.hidden=false;E.authError.textContent=err(x)}});
 })();
 </script>
+<script src="./houkago-demo-entry.js?v=R1" defer></script>
 </body></html>
