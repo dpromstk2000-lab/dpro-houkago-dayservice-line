@@ -1,0 +1,87 @@
+name: DPRO HOUKAGO R1A safe public entry and read-only checks
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/dpro-houkago-r1a-entry.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: houkago-r1a-entry
+  cancel-in-progress: false
+jobs:
+  safe-entry:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Patch only the locked template CONFIG
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git hash-object owner-demo.html)" = beaa0d3aa5abf117488634f27a4a760ff1b3a35a
+          test "$(git hash-object demo-guide.html)" = e8982a7c3ea76b85e439b11878bdb18346a9e502
+          python - <<'PY'
+          import json,re
+          from pathlib import Path
+          p=Path('demo-guide.html'); old=p.read_text(); pattern=r'const CONFIG = ([\s\S]*?);\n\ndocument'
+          m=re.search(pattern,old); assert m
+          c=json.loads(m[1]); c['primaryDemoUrl']='owner-demo.html'
+          c['heroCopy']='保護者連絡から利用予定・送迎・日常確認・5領域活動記録・支援計画期限まで、架空データで一連の操作を体験できます。'
+          c['notice']='公開DEMOは独立した模擬システムです。実API・LINE送信・本番データには接続しません。実在する児童・家族の情報や写真は入力しないでください。'
+          c['screenIntro']='「1234で体験する」を押して、画面上部で施設管理者PC・現場スタッフ・保護者・公開支援プログラムを切り替えてください。同じタブ内で役割間の連動を確認できます。'
+          c['quickInfo'][1]['text']='管理者DEMO 1234／登録不要／同じタブ内の架空データのみ'
+          c['quickInfo'][2]['text']='1つの独立DEMO・4役割・5体験ステップ（実API未接続）'
+          notes=['体験開始後、上部の「保護者」を選びます。','体験開始後、上部の「現場スタッフ」を選び、利用予定・日常確認、5領域活動記録を開きます。写真登録は模擬DEMOの対象外です。','同じ現場スタッフの「送迎管理」を開きます。','体験開始後、施設管理者PCの「支援計画期限」を開きます。請求・医療判断・正式記録の代替ではありません。','上部の「公開支援プログラム」を選びます。公開用の架空説明のみ表示します。']
+          assert len(c['screens'])==5
+          for x,n in zip(c['screens'],notes): x.update(url='owner-demo.html',cta='操作DEMOを開く',note=n)
+          c['screens'][1]['description']='利用予定・日常確認、5領域を選択した活動記録・保護者共有を模擬操作します。'
+          c['screens'][4]['description']='5領域の架空説明と、施設設定の公開・非公開切り替えを確認します。'
+          s=old[:m.start(1)]+json.dumps(c,ensure_ascii=False,indent=2)+old[m.end(1):]
+          assert re.sub(pattern,'CONFIG',s)==re.sub(pattern,'CONFIG',old)
+          assert c['adminCode']=='1234' and all(x['url']=='owner-demo.html' for x in c['screens'])
+          assert "connect-src 'none'" in Path('owner-demo.html').read_text()
+          p.write_text(s); Path('/tmp/houkago-guide.js').write_text(re.search(r'<script>([\s\S]*?)</script>',s)[1]); print('PASS template unchanged; six demo links isolated; approved R1 unchanged')
+          PY
+          node --check /tmp/houkago-guide.js
+          git diff --check
+      - name: Publish only demo-guide after checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          git add -- demo-guide.html
+          test "$(git diff --cached --name-only)" = demo-guide.html
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'HOUKAGO R1A: safely link isolated public DEMO'
+          git fetch origin main
+          git rebase origin/main
+          test "$(git hash-object owner-demo.html)" = beaa0d3aa5abf117488634f27a4a760ff1b3a35a
+          test "$(git diff --name-only origin/main HEAD)" = demo-guide.html
+          git push origin HEAD:main
+      - name: Read-only runtime and negative authorization checks (no body logs)
+        shell: bash
+        run: |
+          python - <<'PY'
+          import urllib.request,urllib.error,json
+          adapter='https://cbknucemarcpbscirzyv.supabase.co/functions/v1/houkago-product-ready-adapter'
+          worker='https://dpro-houkago-dayservice-line-api.dpromstk2000.workers.dev'
+          staff='https://cbknucemarcpbscirzyv.supabase.co/functions/v1/houkago-staff-authority'
+          results={}
+          for name,url,version in [('worker',worker+'/api/health','HOUKAGO-3-R7-WORKER-PAST-DATE-GUARD-FINAL-20260717'),('adapter',adapter+'/api/health','DPRO-CONTROL-ADAPTER-1.0-HOUKAGO-R2-20260824'),('staff',staff+'/health','HOUKAGO-STAFF-AUTHORITY-R2-20260824')]:
+            try:
+              with urllib.request.urlopen(urllib.request.Request(url,headers={'Accept':'application/json'}),timeout=25) as r:
+                d=json.load(r); results[name]=d.get('ok') is True and d.get('version')==version and (name!='adapter' or (d.get('is_demo') is True and d.get('legacy_health') is True)); print(name,r.status,'PASS' if results[name] else 'FAIL', 'version_match',d.get('version')==version)
+            except Exception as e: results[name]=False;print(name,'FAIL',type(e).__name__)
+          for name,path in [('admin_no_auth','/api/admin/dashboard'),('member_no_auth','/api/member/profile')]:
+            try:
+              with urllib.request.urlopen(urllib.request.Request(adapter+path,headers={'Accept':'application/json'}),timeout=25) as r: status=r.status
+            except urllib.error.HTTPError as e: status=e.code
+            except Exception: status=0
+            results[name]=status in (401,403);print(name,status,'PASS' if results[name] else 'FAIL')
+          print('Runtime read-only results:',sum(results.values()),'/',len(results)); print('No business writes, no LINE messages, no demo reset, no response body logs.')
+          if not all(results.values()): raise SystemExit(1)
+          PY
