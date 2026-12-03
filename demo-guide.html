@@ -91,11 +91,11 @@ a{color:inherit}.page{width:min(1140px,calc(100% - 24px));margin:0 auto;padding:
 const CONFIG = {
   "systemName": "DPRO 放課後等デイサービス LINE",
   "pageTitle": "DPRO 放課後等デイサービス LINE｜公開操作デモ・画面一覧",
-  "heroCopy": "保護者LINE→利用予定・送迎→日常確認→5領域活動記録→支援計画期限を、同じ児童情報でひとつにつなぎます。家族と現場の連携を実画面で確認できます。",
+  "heroCopy": "保護者連絡から利用予定・送迎・日常確認・5領域活動記録・支援計画期限まで、架空データで一連の操作を体験できます。",
   "officialUrl": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/lp-houkago.html",
-  "primaryDemoUrl": "index.html?demo=1",
-  "notice": "公開デモでは実在する児童・家族の氏名、住所、電話番号、障害・医療・服薬・支援計画情報、写真などを入力しないでください。必ず架空データだけで操作してください。",
-  "screenIntro": "01の保護者連絡を起点に、スタッフiPadの日常確認・5領域記録と送迎、管理PCの期限管理、公開支援プログラムへ進むと全体像を確認できます。",
+  "primaryDemoUrl": "owner-demo.html",
+  "notice": "公開DEMOは独立した模擬システムです。実API・LINE送信・本番データには接続しません。実在する児童・家族の情報や写真は入力しないでください。",
+  "screenIntro": "「1234で体験する」を押して、画面上部で施設管理者PC・現場スタッフ・保護者・公開支援プログラムを切り替えてください。同じタブ内で役割間の連動を確認できます。",
   "journeyIntro": "保護者連絡・現場実行・記録・支援計画と公開情報までを一つの児童情報で追う順番です。",
   "quickInfo": [
     {
@@ -104,11 +104,11 @@ const CONFIG = {
     },
     {
       "label": "DEMO INFO",
-      "text": "?demo=1 で架空データ体験。管理者・現場スタッフはDEMOボタンから体験（既存API認証あり）"
+      "text": "管理者DEMO 1234／登録不要／同じタブ内の架空データのみ"
     },
     {
       "label": "SCREEN STRUCTURE",
-      "text": "4実画面 / 5ステップ（02–03は同じスタッフiPad）"
+      "text": "1つの独立DEMO・4役割・5体験ステップ（実API未接続）"
     }
   ],
   "screens": [
@@ -121,23 +121,23 @@ const CONFIG = {
         "利用予定",
         "送迎変更"
       ],
-      "note": "現行の最初画面をDEMO01として維持します。実在の児童・家族情報は入力しないでください。",
-      "url": "index.html?demo=1",
-      "cta": "保護者連絡を開く",
+      "note": "体験開始後、上部の「保護者」を選びます。",
+      "url": "owner-demo.html",
+      "cta": "操作DEMOを開く",
       "officialUrl": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/lp-houkago.html"
     },
     {
       "step": "02 / STAFF IPAD",
       "title": "スタッフiPad｜日常確認・5領域活動記録",
-      "description": "到着、体調、持ち物などの日常確認と、5領域を選択した活動記録・保護者共有文を作成します。",
+      "description": "利用予定・日常確認、5領域を選択した活動記録・保護者共有を模擬操作します。",
       "tags": [
         "日常確認",
         "5領域",
         "活動記録"
       ],
-      "note": "03と同じ owner-ipad.html 内の別タブです。「児童確認」「活動・写真」を確認します。",
-      "url": "owner-ipad.html?demo=1",
-      "cta": "スタッフiPadを開く",
+      "note": "体験開始後、上部の「現場スタッフ」を選び、利用予定・日常確認、5領域活動記録を開きます。写真登録は模擬DEMOの対象外です。",
+      "url": "owner-demo.html",
+      "cta": "操作DEMOを開く",
       "officialUrl": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/lp-houkago.html"
     },
     {
@@ -149,9 +149,9 @@ const CONFIG = {
         "乗車確認",
         "引渡し"
       ],
-      "note": "02と同じ画面です。下部メニュー「送迎」へ切り替えて確認してください。",
-      "url": "owner-ipad.html?demo=1",
-      "cta": "同じiPadを開く",
+      "note": "同じ現場スタッフの「送迎管理」を開きます。",
+      "url": "owner-demo.html",
+      "cta": "操作DEMOを開く",
       "officialUrl": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/lp-houkago.html"
     },
     {
@@ -163,23 +163,23 @@ const CONFIG = {
         "モニタリング",
         "管理"
       ],
-      "note": "管理コードはデモで1234。請求・医療判断・正式記録の代替ではありません。",
-      "url": "owner.html?demo=1",
-      "cta": "管理PCを開く",
+      "note": "体験開始後、施設管理者PCの「支援計画期限」を開きます。請求・医療判断・正式記録の代替ではありません。",
+      "url": "owner-demo.html",
+      "cta": "操作DEMOを開く",
       "officialUrl": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/lp-houkago.html"
     },
     {
       "step": "05 / PUBLIC PROGRAM",
       "title": "公開画面｜5領域支援プログラム",
-      "description": "施設が管理PCで設定した5領域を含む支援プログラムの公開画面を確認します。",
+      "description": "5領域の架空説明と、施設設定の公開・非公開切り替えを確認します。",
       "tags": [
         "5領域",
         "支援プログラム",
         "公開情報"
       ],
-      "note": "公開用情報だけを表示する画面です。個別児童の支援記録や非公開情報は扱いません。",
-      "url": "support-program.html?demo=1",
-      "cta": "公開プログラムを開く",
+      "note": "上部の「公開支援プログラム」を選びます。公開用の架空説明のみ表示します。",
+      "url": "owner-demo.html",
+      "cta": "操作DEMOを開く",
       "officialUrl": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/lp-houkago.html"
     }
   ],
