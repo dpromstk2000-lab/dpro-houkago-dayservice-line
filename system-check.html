@@ -998,7 +998,7 @@
               自動チェックを実行
             </button>
             <button class="btn btn-blue" id="demoPrepareTopButton" type="button">
-              営業デモを準備
+              操作DEMOを開く
             </button>
             <button class="btn btn-secondary" id="copySalesUrlsTopButton" type="button">
               営業用URLをコピー
@@ -1037,7 +1037,7 @@
           <p class="section-kicker">01 / ADMIN AUTH</p>
           <h2>管理コード</h2>
           <p class="section-description">
-            管理コードはAPI認証に成功した場合だけ保存されます。入力を変更すると即時無効になり、再認証までデモ準備と自動チェックは実行できません。
+            管理コードはAPI認証に成功した場合だけ保存されます。入力を変更すると即時無効になり、再認証まで自動チェックは実行できません。
           </p>
         </div>
         <span class="status-pill status-neutral" id="adminCodeStatus">
@@ -1077,10 +1077,10 @@
     <section class="section" id="demoSection">
       <div class="section-heading">
         <div class="section-title-wrap">
-          <p class="section-kicker">02 / DEMO PREPARE</p>
-          <h2>営業デモデータ準備</h2>
+          <p class="section-kicker">02 / ISOLATED DEMO</p>
+          <h2>安全な操作DEMO</h2>
           <p class="section-description">
-            児童2名、日常確認、学校お迎え便、活動報告、保護者連絡、対応タスクを準備します。
+            架空データ専用の操作DEMOを開きます。共有DBの変更・LINE送信は行いません。
           </p>
         </div>
         <span class="status-pill status-neutral" id="demoPrepareStatus">
@@ -1091,52 +1091,51 @@
 
       <div class="demo-grid">
         <div class="demo-panel">
-          <h3>営業前に実行（再実行可能）</h3>
+          <h3>営業前の操作体験（独立DEMO）</h3>
           <p>
-            本番施設ではproduction guardにより実行できません。
-            デモ施設だけに営業確認用データを作成します。押すたびにデモ施設の対象日データを初期化し、同じ件数へ作り直します。
+            R1Bでは共有データの初期化・再準備を禁止しています。操作体験は独立DEMOで行ってください。
           </p>
 
           <div class="demo-actions">
             <button class="btn btn-blue" id="demoPrepareButton" type="button">
-              営業デモを準備
+              操作DEMOを開く
             </button>
             <button class="btn btn-secondary" id="openOwnerDemoButton" type="button">
-              管理画面予定URL
+              管理者DEMOを開く
             </button>
           </div>
 
           <div class="notice notice-warning" id="demoVerification">
-            まだ実行していません。管理コード保存後に準備してください。
+            操作DEMOは管理コードの事前保存不要です。DEMO内で1234を使用できます。
           </div>
         </div>
 
         <div class="demo-panel">
-          <h3>デモデータ確認</h3>
+          <h3>共有データ件数（この欄では取得しません）</h3>
           <div class="metrics">
             <div class="metric">
               <div class="metric-label">利用予定</div>
-              <div class="metric-value" id="scheduleCount">0</div>
+              <div class="metric-value" id="scheduleCount">—</div>
             </div>
             <div class="metric">
               <div class="metric-label">日常確認</div>
-              <div class="metric-value" id="dailyCheckCount">0</div>
+              <div class="metric-value" id="dailyCheckCount">—</div>
             </div>
             <div class="metric">
               <div class="metric-label">活動報告</div>
-              <div class="metric-value" id="activityCount">0</div>
+              <div class="metric-value" id="activityCount">—</div>
             </div>
             <div class="metric">
               <div class="metric-label">送迎便</div>
-              <div class="metric-value" id="transportCount">0</div>
+              <div class="metric-value" id="transportCount">—</div>
             </div>
             <div class="metric">
               <div class="metric-label">保護者連絡</div>
-              <div class="metric-value" id="guardianRequestCount">0</div>
+              <div class="metric-value" id="guardianRequestCount">—</div>
             </div>
             <div class="metric">
               <div class="metric-label">未対応タスク</div>
-              <div class="metric-value" id="taskCount">0</div>
+              <div class="metric-value" id="taskCount">—</div>
             </div>
           </div>
         </div>
@@ -1149,7 +1148,7 @@
           <p class="section-kicker">03 / AUTOMATIC CHECK</p>
           <h2>自動チェック</h2>
           <p class="section-description">
-            読み取り確認だけを一括実行します。デモ準備は別ボタンのため、誤ってデータを変更しません。
+            自動チェックは読み取り確認のみです。操作DEMOは実APIに接続しません。
           </p>
         </div>
         <span class="status-pill status-neutral" id="automaticOverallStatus">
@@ -1305,7 +1304,7 @@
       <div class="step-result" id="stepResult">
         <h3 id="stepResultTitle">STEP HOUKAGO-11は未確認です</h3>
         <p id="stepResultMessage">
-          管理コードを保存し、必要に応じてデモ準備後、自動チェックを実行してください。
+          管理コードを保存し、自動チェックを実行してください。
         </p>
       </div>
     </section>
@@ -1427,7 +1426,7 @@
         {
           key: "index",
           title: "保護者向け連絡画面",
-          note: "完成済み・営業デモ",
+          note: "内部確認用・実API接続画面",
           urlKey: "index",
           currentRequired: true,
           sales: true,
@@ -1435,7 +1434,7 @@
         {
           key: "member",
           title: "児童・保護者マイページ",
-          note: "完成済み・営業デモ",
+          note: "内部確認用・実API接続画面",
           urlKey: "member",
           currentRequired: true,
           sales: true,
@@ -1443,7 +1442,7 @@
         {
           key: "owner",
           title: "施設管理者PC画面",
-          note: "完成済み・営業デモ",
+          note: "内部確認用・実API接続画面",
           urlKey: "owner",
           currentRequired: true,
           sales: true,
@@ -1451,7 +1450,7 @@
         {
           key: "ownerIpad",
           title: "スタッフ・送迎iPad画面",
-          note: "完成済み・営業デモ",
+          note: "内部確認用・実API接続画面",
           urlKey: "ownerIpad",
           currentRequired: true,
           sales: true,
@@ -1459,7 +1458,7 @@
         {
           key: "supportProgram",
           title: "支援プログラム公開画面",
-          note: "完成済み・一般公開",
+          note: "内部確認用・支援プログラム",
           urlKey: "supportProgram",
           currentRequired: true,
           sales: true,
@@ -1704,8 +1703,6 @@
           state.adminCodeVerified === true;
 
         [
-          els.demoPrepareButton,
-          els.demoPrepareTopButton,
           els.runAllButton,
         ].forEach((button) => {
           if (button) {
@@ -2559,71 +2556,8 @@
         );
       }
 
-      async function prepareDemo() {
-        configRequired();
-        requireAdminCode();
-
-        setPill(
-          els.demoPrepareStatus,
-          "running",
-          "準備中"
-        );
-        els.demoVerification.textContent =
-          "対象日のデモデータを初期化して作り直しています。";
-
-        try {
-          const data =
-            await CONFIG.API.adminDemoPrepare();
-
-          state.demoData = data;
-          state.rawData.demoPrepare = data;
-
-          if (data?.demo_date) {
-            setCheckDate(data.demo_date);
-          }
-
-          const counts = data?.counts || {};
-          updateDemoCounts(counts);
-
-          setPill(
-            els.demoPrepareStatus,
-            data?.ok === true ? "ok" : "warning",
-            data?.ok === true ? "準備完了" : "要確認"
-          );
-
-          els.demoVerification.textContent =
-            data?.ok === true
-              ? `${data.demo_date}の営業デモデータを準備しました。続けて自動チェックを実行してください。`
-              : "デモ準備結果を確認してください。";
-
-          renderRawOutput();
-          showToast("営業デモデータを準備しました。");
-        } catch (error) {
-          setPill(
-            els.demoPrepareStatus,
-            "error",
-            "エラー"
-          );
-          els.demoVerification.textContent =
-            errorMessage(error);
-          showToast(errorMessage(error), "error");
-          throw error;
-        }
-      }
-
-      function updateDemoCounts(counts = {}) {
-        els.scheduleCount.textContent =
-          Number(counts.schedules || 0);
-        els.dailyCheckCount.textContent =
-          Number(counts.daily_checks || 0);
-        els.activityCount.textContent =
-          Number(counts.activity_records || 0);
-        els.transportCount.textContent =
-          Number(counts.transport_runs || 0);
-        els.guardianRequestCount.textContent =
-          Number(counts.guardian_requests || 0);
-        els.taskCount.textContent =
-          Number(counts.open_tasks || 0);
+      function openIsolatedDemo() {
+        window.open(new URL("owner-demo.html", location.href).href, "_blank", "noopener");
       }
 
       function pageUrl(definition) {
@@ -2757,6 +2691,7 @@
       }
 
       function urlsForCopy(salesOnly) {
+        if (salesOnly) return "公開操作DEMO（架空データ専用）\n" + new URL("demo-guide.html", location.href).href;
         return PAGE_DEFINITIONS.filter(
           (definition) =>
             salesOnly ? definition.sales : true
@@ -2836,9 +2771,9 @@
 
         if (automaticOk && pagesOk) {
           els.overallTitle.textContent =
-            "システム完成・営業デモ可能です";
+            "読み取りチェック・URL確認合格";
           els.overallMessage.textContent =
-            "基盤14項目と公開URL7件がすべて正常です。本番LINEと実カメラの2項目は導入時に確認してください。";
+            "基盤チェックと公開URLの読み取り確認が正常です。保存操作・施設間拒否・本番LINE・実カメラは別途確認が必要です。";
         } else if (automaticOk) {
           els.overallTitle.textContent =
             "基盤は正常・公開URL確認待ちです";
@@ -2848,7 +2783,7 @@
           els.overallTitle.textContent =
             "最終統合チェックは未完了です";
           els.overallMessage.textContent =
-            "管理コード保存後、営業デモ準備と自動チェックを実行してください。";
+            "管理コード保存後、自動チェックを実行してください。";
         }
 
         const configOk = state.checks.config === true;
@@ -2937,22 +2872,8 @@
           }
         );
 
-        const demoHandler = (button) =>
-          withButton(
-            button,
-            "準備中…",
-            prepareDemo
-          ).catch(() => {});
-
-        els.demoPrepareButton.addEventListener(
-          "click",
-          () => demoHandler(els.demoPrepareButton)
-        );
-
-        els.demoPrepareTopButton.addEventListener(
-          "click",
-          () => demoHandler(els.demoPrepareTopButton)
-        );
+        els.demoPrepareButton.addEventListener("click", openIsolatedDemo);
+        els.demoPrepareTopButton.addEventListener("click", openIsolatedDemo);
 
         els.runAllButton.addEventListener(
           "click",
@@ -3006,20 +2927,7 @@
           }
         );
 
-        els.openOwnerDemoButton.addEventListener(
-          "click",
-          () => {
-            configRequired();
-            window.open(
-              CONFIG.utils.pageUrl(
-                "owner",
-                { demo: true, date: selectedCheckDate() }
-              ),
-              "_blank",
-              "noopener"
-            );
-          }
-        );
+        els.openOwnerDemoButton.addEventListener("click", openIsolatedDemo);
 
         $$("[data-manual-check]").forEach(
           (checkbox) => {
