@@ -1,0 +1,86 @@
+name: DPRO HOUKAGO R1B system check safety alignment
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/dpro-houkago-r1b-system-check.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: dpro-houkago-r1b-system-check
+  cancel-in-progress: false
+jobs:
+  patch-and-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Patch only system check and validate syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          import re, subprocess
+          p=Path('system-check.html')
+          expected='bb63c52d12dd73a7373c485bb63a7b22b9c37804'
+          assert subprocess.check_output(['git','hash-object',str(p)],text=True).strip()==expected, 'Concurrent change: stop'
+          s=p.read_text(encoding='utf-8')
+          def replace(old,new,n=1):
+              global s
+              assert s.count(old)==n, (old[:100],s.count(old),n)
+              s=s.replace(old,new)
+          replace('営業デモを準備','操作DEMOを開く',2)
+          replace('02 / DEMO PREPARE','02 / ISOLATED DEMO')
+          replace('営業デモデータ準備','安全な操作DEMO')
+          replace('児童2名、日常確認、学校お迎え便、活動報告、保護者連絡、対応タスクを準備します。','架空データ専用の操作DEMOを開きます。共有DBの変更・LINE送信は行いません。')
+          replace('営業前に実行（再実行可能）','営業前の操作体験（独立DEMO）')
+          replace('本番施設ではproduction guardにより実行できません。\n            デモ施設だけに営業確認用データを作成します。押すたびにデモ施設の対象日データを初期化し、同じ件数へ作り直します。','R1Bでは共有データの初期化・再準備を禁止しています。操作体験は独立DEMOで行ってください。')
+          replace('まだ実行していません。管理コード保存後に準備してください。','操作DEMOは管理コードの事前保存不要です。DEMO内で1234を使用できます。')
+          replace('管理画面予定URL','管理者DEMOを開く')
+          replace('デモデータ確認','共有データ件数（この欄では取得しません）')
+          for key in ['scheduleCount','dailyCheckCount','activityCount','transportCount','guardianRequestCount','taskCount']:
+              replace(f'id="{key}">0</div>',f'id="{key}">—</div>')
+          replace('再認証までデモ準備と自動チェックは実行できません。','再認証まで自動チェックは実行できません。')
+          replace('読み取り確認だけを一括実行します。デモ準備は別ボタンのため、誤ってデータを変更しません。','自動チェックは読み取り確認のみです。操作DEMOは実APIに接続しません。')
+          replace('管理コードを保存し、必要に応じてデモ準備後、自動チェックを実行してください。','管理コードを保存し、自動チェックを実行してください。')
+          replace('管理コード保存後、営業デモ準備と自動チェックを実行してください。','管理コード保存後、自動チェックを実行してください。')
+          replace('システム完成・営業デモ可能です','読み取りチェック・URL確認合格')
+          replace('基盤14項目と公開URL7件がすべて正常です。本番LINEと実カメラの2項目は導入時に確認してください。','基盤チェックと公開URLの読み取り確認が正常です。保存操作・施設間拒否・本番LINE・実カメラは別途確認が必要です。')
+          replace('完成済み・営業デモ','内部確認用・実API接続画面',4)
+          replace('完成済み・一般公開','内部確認用・支援プログラム')
+          replace('          els.demoPrepareButton,\n          els.demoPrepareTopButton,\n','')
+          start=s.index('      async function prepareDemo() {');end=s.index('      function pageUrl(definition) {',start)
+          s=s[:start]+'      function openIsolatedDemo() {\n        window.open(new URL("owner-demo.html", location.href).href, "_blank", "noopener");\n      }\n\n'+s[end:]
+          start=s.index('        const demoHandler = (button) =>');end=s.index('        els.runAllButton.addEventListener(',start)
+          s=s[:start]+'        els.demoPrepareButton.addEventListener("click", openIsolatedDemo);\n        els.demoPrepareTopButton.addEventListener("click", openIsolatedDemo);\n\n'+s[end:]
+          start=s.index('        els.openOwnerDemoButton.addEventListener(');end=s.index('        $$("[data-manual-check]")',start)
+          s=s[:start]+'        els.openOwnerDemoButton.addEventListener("click", openIsolatedDemo);\n\n'+s[end:]
+          replace('      function urlsForCopy(salesOnly) {\n','      function urlsForCopy(salesOnly) {\n        if (salesOnly) return "公開操作DEMO（架空データ専用）\\n" + new URL("demo-guide.html", location.href).href;\n')
+          # Existing real API checks and internal endpoint list retained.
+          assert 'CONFIG.API.adminDemoPrepare()' not in s
+          assert 'async function runAllChecks()' in s and 'await runIntegrationCheck();' in s
+          assert s.count('addEventListener("click", openIsolatedDemo)')==3
+          assert '初期化し、同じ件数' not in s
+          assert '営業デモ準備と自動チェック' not in s
+          assert 'owner-demo.html' in s and 'demo-guide.html' in s
+          p.write_text(s,encoding='utf-8')
+          for i,script in enumerate(re.findall(r'<script\b[^>]*>(.*?)</script>',s,re.S|re.I)):
+              if script.strip():
+                  q=Path(f'/tmp/houkago-check-{i}.js');q.write_text(script,encoding='utf-8');subprocess.run(['node','--check',str(q)],check=True)
+          print('PASS: source guard, reset call removed, safe links, read-only checks retained, JS syntax')
+          PYTHON
+          test "$(git diff --name-only)" = "system-check.html"
+          git diff --check
+      - name: Commit checked file only
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- system-check.html
+          git commit -m 'HOUKAGO R1B: route system check demo to isolated experience'
+          git push origin HEAD:main
