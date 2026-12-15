@@ -85,14 +85,14 @@ jobs:
            for role in ['owner','staff','family','public']:
             for mode in ['simple','detail']:
              def pdf():
-              p.goto(base+'operation-manual.html?role='+role);p.click('#'+mode);p.evaluate('window.print=()=>window.__print=(window.__print||0)+1');p.click('#print-now');check(p.evaluate('window.__print')==1);f=out/f'{role}-{mode}.pdf';p.pdf(path=str(f),prefer_css_page_size=True,print_background=True);info=subprocess.check_output(['pdfinfo',str(f)],text=True);pages=int(next(x.split(':')[1] for x in info.splitlines() if x.startswith('Pages:')));check('A4' in info);check(pages==1 if mode=='simple' else pages>=1,f'pages={pages}');text=subprocess.check_output(['pdftotext',str(f),'-'],text=True);check('DPRO' in text);print('PDF',role,mode,pages,flush=True)
+              p.goto(base+'operation-manual.html?role='+role);p.click('#'+mode);p.evaluate('() => { window.__print = 0; window.print = () => { window.__print += 1; }; }');check(p.evaluate('window.__print')==0,'print counter before click');p.click('#print-now');count=p.evaluate('window.__print');check(count==1,f'print call count={count}');f=out/f'{role}-{mode}.pdf';p.pdf(path=str(f),prefer_css_page_size=True,print_background=True);info=subprocess.check_output(['pdfinfo',str(f)],text=True);pages=int(next(x.split(':')[1] for x in info.splitlines() if x.startswith('Pages:')));check('A4' in info,'PDF page size: '+next(x for x in info.splitlines() if x.startswith('Page size:')));check(pages==1 if mode=='simple' else pages>=1,f'pages={pages}');text=subprocess.check_output(['pdftotext',str(f),'-'],text=True);check('DPRO' in text,'PDF missing DPRO');subprocess.run(['pdftoppm','-r','110','-png',str(f),str(out/f'{role}-{mode}-page')],check=True);print('PDF',role,mode,pages,'print calls',count,flush=True)
              test(f'pdf {role} {mode}',pdf)
            for f in ['owner.html','owner-ipad.html','index.html','member.html','support-program.html']:
             def entry():
              p.goto(base+f);check(p.locator('#r13-support').count()==1);check(p.locator('#r13-support').evaluate('e=>e.parentElement.lastElementChild===e'))
             test('entry '+f,entry)
            b.close()
-          (out/'qa.json').write_text(json.dumps({'results':results,'blocked':blocked,'errors':errors,'demo_blocked':demo_blocked,'demo_errors':demo_errors},ensure_ascii=False,indent=2));print('TOTAL',len(results),sum(x[1]=='PASS' for x in results),'blocked',len(blocked),'errors',errors[:6])
+          (out/'qa.json').write_text(json.dumps({'results':results,'blocked':blocked,'errors':errors,'demo_blocked':demo_blocked,'demo_errors':demo_errors},ensure_ascii=False,indent=2));print('TOTAL',len(results),sum(x[1]=='PASS' for x in results),'blocked',len(blocked),'errors',errors[:6]);print('DEMO blocked',demo_blocked,'DEMO errors',demo_errors,flush=True);print('All blocked requests',blocked,flush=True)
 
           if any(x[1]!='PASS' for x in results) or demo_blocked or demo_errors: raise SystemExit(1)
           PYQA
