@@ -1,0 +1,106 @@
+name: HOUKAGO R13C isolated QA
+on:
+  push:
+    branches: [r13c-houkago-qa]
+  pull_request:
+    branches: [main]
+    paths:
+      - 'owner-demo.html'
+      - 'r13-support.*'
+      - 'r13-manual-data.js'
+      - 'operation-manual.html'
+      - 'guide-center.html'
+      - '.github/workflows/dpro-houkago-r13c-qa.yml'
+permissions:
+  contents: read
+jobs:
+  isolated-qa:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install browser and Japanese PDF dependencies
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+          sudo apt-get update -qq
+          sudo apt-get install -y fonts-noto-cjk poppler-utils
+      - name: Isolated browser checks and PDF output (no deploy)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/houkago-r13c-evidence
+          git rev-parse HEAD | tee /tmp/houkago-r13c-evidence/commit.txt
+          node --check r13-support.js
+          node --check r13-manual-data.js
+          cat > /tmp/houkago-r13c-qa.py <<'PYQA'
+          from playwright.sync_api import sync_playwright
+          from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
+          from functools import partial
+          from threading import Thread
+          from pathlib import Path
+          import json,hashlib,subprocess
+          from urllib.parse import urlparse
+          root=Path.cwd(); out=Path('/tmp/houkago-r13c-evidence');out.mkdir(exist_ok=True)
+          class Quiet(SimpleHTTPRequestHandler):
+           def log_message(self,*a):pass
+          srv=ThreadingHTTPServer(('127.0.0.1',0),partial(Quiet,directory=str(root)));Thread(target=srv.serve_forever,daemon=True).start();base=f'http://127.0.0.1:{srv.server_port}/'; results=[]; blocked=[]; errors=[]
+          def test(name,fn):
+           try:fn();results.append([name,'PASS']);print('PASS',name,flush=True)
+           except Exception as e:results.append([name,'FAIL',str(e)[:600]]);print('FAIL',name,str(e)[:300],flush=True)
+          def check(x,msg='assertion'):assert x,msg
+          with sync_playwright() as pw:
+           b=pw.chromium.launch(args=['--no-sandbox']);
+           for w in [1440,768,390,320]:
+            c=b.new_context(viewport={'width':w,'height':900 if w>650 else 640},has_touch=w<650);c.route('**/*',lambda r:r.continue_() if r.request.url.startswith(base) and r.request.method=='GET' else (blocked.append([r.request.method,r.request.url.split('?')[0]]),r.abort()));c.on('page',lambda pg:pg.on('pageerror',lambda e:errors.append(str(e))));p=c.new_page();p.set_default_timeout(3000)
+            p.goto(base+'owner-demo.html');p.click('#quick');
+            def modal():
+             p.click('#r13-support');check(p.locator('#r13-dialog').is_visible());check(p.locator('#r13-dialog .r13-card').count()==3);check(p.locator('#r13-support').count()==1);check(p.locator('#r13-dialog .r13-cards').evaluate('(e)=>getComputedStyle(e).gridTemplateColumns.split(" ").length')==(3 if w>650 else 1));r=p.locator('#r13-dialog').bounding_box();check(r['x']>=0 and r['x']+r['width']<=w+1);p.screenshot(path=str(out/f'modal-{w}.png'));p.keyboard.press('Escape');check(not p.locator('#r13-dialog').is_visible());check(p.locator('#r13-support').evaluate('e=>document.activeElement===e'))
+            test(f'modal {w}',modal)
+            for role,n in [('owner',14),('staff',5),('family',5),('public',2)]:
+             p.locator(f'[data-role={role}]').click();
+             def links():
+              for card,page in [('guide','guide-center.html'),('print','operation-manual.html')]:
+               p.click('#r13-support');
+               with p.expect_popup() as event:p.click('#r13-'+card)
+               q=event.value;q.wait_for_load_state();check(page+'?role='+role in q.url,q.url);check(q.locator('#roles button[aria-current=true]').count()==1);
+               if card=='guide':
+                items=q.locator('#items button');nitems=items.count();check(nitems>0)
+                for j in range(nitems):
+                 if w<=650:q.locator('#mobile-select').select_option(str(j))
+                 else:items.nth(j).click()
+                 check(q.locator('#article h2').inner_text()!='')
+               q.close()
+             test(f'links {w} {role}',links)
+             def tour():
+              before=p.locator('#heading').inner_text();storage=p.evaluate("sessionStorage.getItem('dpro-houkago-isolated-r1')");p.click('#r13-support');p.click('#r13-start');p.locator('#r13-tour').wait_for();
+              for i in range(n):
+               p.wait_for_timeout(100);a=p.locator('#r13-tour').bounding_box();sel=p.locator('#r13-tour').get_attribute('data-target');check(p.locator(sel).count()>0,'missing target '+sel);t=p.locator(sel).first.bounding_box();check(a['x']>=-1 and a['y']>=-1 and a['x']+a['width']<=w+1 and a['y']+a['height']<=p.viewport_size['height']+1,f'bounds {i} {a}');check(not(a['x']<t['x']+t['width'] and a['x']+a['width']>t['x'] and a['y']<t['y']+t['height'] and a['y']+a['height']>t['y']),f'overlap {i}');p.click('[data-tour=next]')
+              check(p.locator('#r13-tour').count()==0);check(p.locator('#heading').inner_text()==before);check(p.evaluate("sessionStorage.getItem('dpro-houkago-isolated-r1')")==storage,'tutorial wrote session data')
+             test(f'tour {w} {role}',tour)
+             if p.locator('#r13-tour').count():p.locator('[data-tour=close]').click()
+            c.close()
+           demo_blocked=list(blocked);demo_errors=list(errors)
+           c=b.new_context(viewport={'width':1440,'height':900});c.route('**/*',lambda r:r.continue_() if r.request.url.startswith(base) and r.request.method=='GET' else (blocked.append([r.request.method,r.request.url.split('?')[0]]),r.abort()));p=c.new_page();p.set_default_timeout(3000)
+           for role in ['owner','staff','family','public']:
+            for mode in ['simple','detail']:
+             def pdf():
+              p.goto(base+'operation-manual.html?role='+role);p.click('#'+mode);p.evaluate('() => { window.__print = 0; window.print = () => { window.__print += 1; }; }');check(p.evaluate('window.__print')==0,'print counter before click');p.click('#print-now');count=p.evaluate('window.__print');check(count==1,f'print call count={count}');f=out/f'{role}-{mode}.pdf';p.pdf(path=str(f),prefer_css_page_size=True,print_background=True);info=subprocess.check_output(['pdfinfo',str(f)],text=True);pages=int(next(x.split(':')[1] for x in info.splitlines() if x.startswith('Pages:')));check('A4' in info,'PDF page size: '+next(x for x in info.splitlines() if x.startswith('Page size:')));check(pages==1 if mode=='simple' else pages>=1,f'pages={pages}');text=subprocess.check_output(['pdftotext',str(f),'-'],text=True);check('DPRO' in text,'PDF missing DPRO');subprocess.run(['pdftoppm','-r','110','-png',str(f),str(out/f'{role}-{mode}-page')],check=True);print('PDF',role,mode,pages,'print calls',count,flush=True)
+             test(f'pdf {role} {mode}',pdf)
+           for f in ['owner.html','owner-ipad.html','index.html','member.html','support-program.html']:
+            def entry():
+             p.goto(base+f);check(p.locator('#r13-support').count()==1);check(p.locator('#r13-support').evaluate('e=>e.parentElement.lastElementChild===e'))
+            test('entry '+f,entry)
+           b.close()
+          (out/'qa.json').write_text(json.dumps({'results':results,'blocked':blocked,'errors':errors,'demo_blocked':demo_blocked,'demo_errors':demo_errors},ensure_ascii=False,indent=2));print('TOTAL',len(results),sum(x[1]=='PASS' for x in results),'blocked',len(blocked),'errors',errors[:6]);print('DEMO blocked',demo_blocked,'DEMO errors',demo_errors,flush=True);print('All blocked requests',blocked,flush=True)
+
+          if any(x[1]!='PASS' for x in results) or demo_blocked or demo_errors: raise SystemExit(1)
+          PYQA
+          python /tmp/houkago-r13c-qa.py
+      - name: Upload QA evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: houkago-r13c-evidence
+          path: /tmp/houkago-r13c-evidence
+          if-no-files-found: warn
