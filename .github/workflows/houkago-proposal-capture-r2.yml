@@ -1,0 +1,169 @@
+name: HOUKAGO proposal isolated capture R2
+on:
+  push:
+    branches: [proposal-houkago-capture-20261216]
+    paths: ['.github/workflows/houkago-proposal-capture-r2.yml']
+permissions:
+  contents: read
+concurrency:
+  group: houkago-proposal-capture-r2
+  cancel-in-progress: false
+jobs:
+  capture:
+    if: github.ref == 'refs/heads/proposal-houkago-capture-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 1434c4073632ce0b1a80a0f30428343f8f111ba7
+          persist-credentials: false
+          path: source
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare dependencies and verified official cover (network allowed only in preparation)
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C source rev-parse HEAD)" = 1434c4073632ce0b1a80a0f30428343f8f111ba7
+          python -m pip install playwright==1.57.0 pillow
+          python -m playwright install --with-deps chromium
+          sudo apt-get update -qq
+          sudo apt-get install -y fonts-noto-cjk iproute2 util-linux
+          mkdir -p "$RUNNER_TEMP/houkago-capture"
+          cover="$RUNNER_TEMP/houkago-capture/official-cover.webp"
+          expected=3da43d0fac703894a6d91b518a7a4c8745e1df67
+          if ! curl -fLsS --max-time 45 'https://raw.githubusercontent.com/dpromstk2000-lab/dpro-shop-official-site/92cb1034fb0eea8fd2db52af88470340595d5dad/systems/houkago-r10-hero.webp' -o "$cover" || [ "$(git hash-object "$cover")" != "$expected" ]; then
+            curl -fLsS --max-time 45 'https://dpro-shop.com/systems/houkago-r10-hero.webp' -o "$cover" || true
+          fi
+          if [ -f "$cover" ] && [ "$(git hash-object "$cover")" = "$expected" ]; then
+            sha256sum "$cover" > "$RUNNER_TEMP/houkago-capture/cover-sha256.txt"
+            printf '%s\n' 'official repository commit 92cb1034fb0eea8fd2db52af88470340595d5dad' 'blob 3da43d0fac703894a6d91b518a7a4c8745e1df67' 'systems/houkago-r10-hero.webp; illustration, not an actual client facility' > "$RUNNER_TEMP/houkago-capture/cover-source.txt"
+          else
+            rm -f "$cover"
+            printf '%s\n' 'COVER NOT ACQUIRED: exact blob verification failed' > "$RUNNER_TEMP/houkago-capture/cover-source.txt"
+          fi
+      - name: Capture unchanged source with network namespace and browser request guard
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/houkago-capture.py" <<'PY_CAPTURE'
+          import sys, json, hashlib, struct, subprocess, os
+          from datetime import datetime, timezone
+          from pathlib import Path
+          from urllib.parse import urlsplit
+          from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
+          from functools import partial
+          from threading import Thread
+          from playwright.sync_api import sync_playwright
+
+          root,out,branch_sha,run_id,attempt = sys.argv[1:]
+          root=Path(root).resolve(); out=Path(out).resolve(); out.mkdir(exist_ok=True,parents=True)
+          fixed='1434c4073632ce0b1a80a0f30428343f8f111ba7'
+          assert subprocess.check_output(['git','-C',str(root),'rev-parse','HEAD'],text=True).strip()==fixed
+          # The process runs in a separate network namespace with loopback only.
+          links=subprocess.check_output(['ip','-o','link','show'],text=True)
+          assert all(': lo:' in line for line in links.splitlines()),links
+          class Quiet(SimpleHTTPRequestHandler):
+              def log_message(self,*a): pass
+              def do_POST(self): self.send_error(405)
+              def do_PUT(self): self.send_error(405)
+              def do_DELETE(self): self.send_error(405)
+          server=ThreadingHTTPServer(('127.0.0.1',0),partial(Quiet,directory=str(root)))
+          Thread(target=server.serve_forever,daemon=True).start()
+          base=f'http://127.0.0.1:{server.server_port}/'
+          report={'fixed_main_sha':fixed,'branch_sha':branch_sha,'run_id':run_id,'run_attempt':attempt,'job':'capture','network_namespace':links,'source':'unchanged fixed source; isolated demo; no real API','screens':[],'checks':[],'blocked':[],'page_errors':[],'failures':[]}
+          views={'dashboard':'ダッシュボード','calendar':'利用予定カレンダー','schedules':'利用予定・日常確認','requests':'保護者連絡','transport':'送迎管理','activity':'5領域活動記録','children':'児童・保護者台帳','plans':'支援計画期限','tasks':'タスク・期限','incidents':'事故・ヒヤリ','support':'支援プログラム','settings':'施設設定','staff':'職員管理','system':'SYSTEM CHECK','family':'保護者マイページ'}
+          allowed={'owner':[k for k in views if k!='family'],'staff':['dashboard','calendar','schedules','transport','activity'],'family':['family'],'public':['support']}
+          # Page references are the existing R1 proposal; unmapped images remain evidence only.
+          page_map={'dashboard':[7],'calendar':[11],'schedules':[10,13],'requests':[9],'transport':[14,15],'activity':[16,17],'children':[12],'plans':[19],'tasks':[7,24],'incidents':[24],'support':[20],'settings':[22],'staff':[24],'system':[24],'family':[8,21]}
+          # Actual values are verified again against R1 before publication.
+          def digest(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+          def check(name,fn):
+              try: fn(); report['checks'].append({'name':name,'result':'PASS'})
+              except Exception as e: report['checks'].append({'name':name,'result':'FAIL','reason':str(e)[:600]}); report['failures'].append(name)
+          def route(r,scope):
+              u=urlsplit(r.request.url)
+              if r.request.method=='GET' and r.request.url.startswith(base):r.continue_()
+              else:
+                  report['blocked'].append({'scope':scope,'method':r.request.method,'url':f'{u.scheme}://{u.netloc}{u.path}'})
+                  r.abort('blockedbyclient')
+          def context(b,w,h,scope):
+              c=b.new_context(viewport={'width':w,'height':h},device_scale_factor=1,has_touch=w<1000,service_workers='block',locale='ja-JP',timezone_id='Asia/Tokyo')
+              c.route('**/*',lambda r:route(r,scope))
+              c.on('page',lambda p:p.on('pageerror',lambda e:report['page_errors'].append({'scope':scope,'error':str(e)[:500]})))
+              return c
+          def capture(p,name,source,role,view,condition,pages):
+              p.evaluate('document.fonts.ready'); p.wait_for_timeout(150)
+              target=out/(name+'.png');p.screenshot(path=str(target),full_page=True,animations='disabled')
+              with target.open('rb') as f: header=f.read(24)
+              assert header[:8]==b'\x89PNG\r\n\x1a\n';w,h=struct.unpack('>II',header[16:24]);assert w>0 and h>0
+              report['screens'].append({'file':target.name,'sha256':digest(target),'source_file':source,'source_sha256':digest(root/source),'role':role,'view':view,'width':w,'height':h,'viewport':p.viewport_size,'utc':datetime.now(timezone.utc).isoformat(),'condition':condition,'proposal_pages_candidate':pages,'horizontal_overflow_px':p.evaluate('Math.max(0,document.documentElement.scrollWidth-innerWidth)')})
+          def open_demo(p,role,view):
+              p.goto(base+f'owner-demo.html?role={role}&view={view}',wait_until='domcontentloaded');p.locator('#quick').click();p.locator('#app').wait_for(state='visible');assert p.locator('#heading').inner_text().strip()==views[view];assert p.locator(f'[data-role="{role}"][aria-pressed="true"]').count()==1
+          try:
+              with sync_playwright() as pw:
+                  browser=pw.chromium.launch(args=['--disable-background-networking','--disable-component-update','--disable-sync','--no-first-run'])
+                  report['browser_version']=browser.version
+                  # Each capture uses a new context: no business data or state leaks between screens.
+                  for role,items in allowed.items():
+                      for view in items:
+                          w,h=(1440,900) if role=='owner' else (1024,768) if role=='staff' else (390,844) if role=='family' else (1280,900)
+                          name=f'{role}-{view}-{w}'
+                          def job():
+                              c=context(browser,w,h,name)
+                              try:
+                                  p=c.new_page();p.set_default_timeout(6000);open_demo(p,role,view)
+                                  capture(p,name,'owner-demo.html',role,view,'独立DEMO・元ソース・架空初期データ・模擬認証',page_map[view])
+                              finally:c.close()
+                          check(name,job)
+                  for role,view,w,h in [('owner','dashboard',390,844),('staff','schedules',768,1024),('family','family',390,844),('public','support',390,844)]:
+                      name=f'{role}-support-modal-{w}'
+                      def modal():
+                          c=context(browser,w,h,name)
+                          try:
+                              p=c.new_page();open_demo(p,role,view);p.locator('#r13-support').click();assert p.locator('#r13-dialog').is_visible();assert p.locator('#r13-dialog .r13-card').count()==3;assert p.locator('#r13-support').count()==1
+                              capture(p,name,'owner-demo.html',role,'operation-support','独立DEMO・操作サポート3カード・実通信なし',[23]);p.keyboard.press('Escape');assert not p.locator('#r13-dialog').is_visible()
+                          finally:c.close()
+                      check(name,modal)
+                  # Auth/public entry screens only: no credentials, no fake API responses, no real writes.
+                  for source,role,w,h in [('owner.html','owner',1440,900),('owner-ipad.html','staff',1024,768),('index.html','family-contact',390,844),('member.html','family-member',390,844),('support-program.html','public',1280,900)]:
+                      name='entry-'+source.removesuffix('.html')
+                      def entry():
+                          c=context(browser,w,h,name)
+                          try:
+                              p=c.new_page();p.goto(base+source,wait_until='domcontentloaded');p.wait_for_timeout(500);assert p.locator('body').inner_text().strip();capture(p,name,source,role,'entry','本体の未認証入口・外部API遮断。業務画面の実動作証明ではない',[])
+                          finally:c.close()
+                      check(name,entry)
+                  # Local-only mock workflow: transport departure guard, boarding, departure, handover, reload persistence.
+                  def transport_test():
+                      c=context(browser,1440,900,'operation-transport')
+                      try:
+                          p=c.new_page();open_demo(p,'owner','transport');p.locator('[data-action="depart"][data-id="t1"]').click();assert '出発できません' in p.locator('#toast').inner_text();
+                          for child in ['A','B']:p.locator(f'[data-action="board"][data-id="t1|{child}"]').click()
+                          p.locator('[data-action="depart"][data-id="t1"]').click();assert '出発を記録' in p.locator('#toast').inner_text();p.locator('[data-action="finishrun"][data-id="t1"]').click();assert '引渡し完了' in p.locator('#toast').inner_text();
+                          p.reload();p.locator('#quick').click();s=p.evaluate("JSON.parse(sessionStorage.getItem('dpro-houkago-isolated-r1'))");assert next(x for x in s['runs'] if x['id']=='t1')['status']=='完了';capture(p,'owner-transport-complete-1440','owner-demo.html','owner','transport','独立DEMO・模擬乗車／出発／引渡し完了・再読込後状態確認',[14,15])
+                      finally:c.close()
+                  check('transport-local-guard-and-persistence',transport_test)
+                  browser.close()
+          finally:
+              server.shutdown()
+              report['demo_blocked']=[x for x in report['blocked'] if not x['scope'].startswith('entry-')]
+              report['demo_errors']=[x for x in report['page_errors'] if not x['scope'].startswith('entry-')]
+              report['finished_utc']=datetime.now(timezone.utc).isoformat()
+              (out/'capture.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
+          assert not report['failures'] and not report['demo_blocked'] and not report['demo_errors'], 'See capture.json; failures or unexpected demo traffic/errors'
+          PY_CAPTURE
+          python -m py_compile "$RUNNER_TEMP/houkago-capture.py"
+          for f in config.js r13-support.js r13-manual-data.js; do node --check "source/$f"; done
+          # Fail closed if network namespaces cannot be created. No unrestricted fallback.
+          sudo unshare --net -- bash -c 'set -euo pipefail; ip link set lo up; exec sudo -u "$1" -- env -i HOME="$2" PATH=/usr/local/bin:/usr/bin:/bin PLAYWRIGHT_BROWSERS_PATH="$2/.cache/ms-playwright" "$3" "$4" "$5" "$6" "$7" "$8" "$9"' _ "$USER" "$HOME" "$(command -v python)" "$RUNNER_TEMP/houkago-capture.py" "$GITHUB_WORKSPACE/source" "$RUNNER_TEMP/houkago-capture" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
+      - name: Upload evidence only (no commit or deploy)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: houkago-proposal-capture-r2-evidence
+          path: ${{ runner.temp }}/houkago-capture/
+          if-no-files-found: warn
+          retention-days: 7
